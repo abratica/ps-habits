@@ -100,7 +100,7 @@ export function dueEvents(s) {
       const top = Math.max(0, ...open.map((i) => i.streak));
       const stake = top > 1 ? `${top}-day streak on the line.` : "Get it done and keep the count going.";
       const fresh = open.length === 1 && toMin(open[0].time) === at && open[0].note;
-      const tone = at < 12 * 60 ? "Quick one." : at < 18 * 60 ? "Still not done." : at < 21 * 60 ? "Every hour until you do it." : "LAST CALL.";
+      const tone = at < 12 * 60 ? "Quick one." : at < 18 * 60 ? "Whenever you get a minute." : at < 21 * 60 ? "Still not done. Every hour until you do it." : "LAST CALL.";
       const title = !open.length ? "Set up tomorrow" : plan ? `${list(names)}, then set up tomorrow` : at >= 18 * 60 && !fresh ? `${list(names).toUpperCase()}. NOW.` : list(names);
       const actions = [];
       if (open.length === 1) actions.push({ action: "done:" + open[0].id, title: "Done" });

@@ -9,6 +9,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
 const pretty = (t) => { const h = +t.slice(0, 2); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? "AM" : "PM"}`; };
 const dateOf = (d, o = { weekday: "long", month: "short", day: "numeric" }) => new Date(d + "T12:00:00").toLocaleDateString("en-US", o);
+const LATE = 18 * 60; // blue and calm until the pings go hourly, then red
 const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
 
 let token = store.get(TOKEN), S = null, vapid = store.get("ps-habits-vapid"), install = null, subscribed = null;
@@ -94,10 +95,10 @@ function nagCard(open) {
   const a = toMin(slots[0]), z = toMin(slots.at(-1)), x = (t) => (z === a ? 160 : 7 + (toMin(t) - a) / (z - a) * 306);
   const top = Math.max(...open.map((i) => i.streak));
   const size = (n) => (n.length > 18 ? "small" : n.length > 9 ? "mid" : "");
-  return `<section class="nag">
+  return `<section class="nag ${S.min >= LATE ? "late" : ""}">
   <div class="top"><span>${top ? `${top}-day streak on the line` : "Start the streak today"}</span><span>${next ? "Next ping " + pretty(next) : "Last call"}</span></div>
   ${open.length === 1 ? `<div class="big ${size(open[0].name)}">${esc(open[0].name)}</div>` : open.map((i) => `<div class="one"><div><div class="big ${i.name.length > 12 ? "small" : "mid"}">${esc(i.name)}</div><small>${i.streak ? days(i.streak) + " in a row" : "No streak yet"}</small></div><button class="white" data-a="done" data-id="${i.id}" aria-label="Done: ${esc(i.name)}">Done</button></div>`).join("")}
-  <div><svg viewBox="0 0 320 14" role="img" aria-label="${sent} of ${slots.length} pings so far"><line x1="7" y1="7" x2="313" y2="7" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>${slots.map((t, i) => `<circle cx="${x(t).toFixed(1)}" cy="7" r="${i < sent ? 6 : 5}" fill="${i < sent ? "#fff" : "#d42a25"}" stroke="#fff" stroke-width="${i < sent ? 0 : 2}"/>`).join("")}</svg>
+  <div><svg viewBox="0 0 320 14" role="img" aria-label="${sent} of ${slots.length} pings so far"><line x1="7" y1="7" x2="313" y2="7" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>${slots.map((t, i) => `<circle cx="${x(t).toFixed(1)}" cy="7" r="${i < sent ? 6 : 5}" style="fill:${i < sent ? "#fff" : "var(--bg)"}" stroke="#fff" stroke-width="${i < sent ? 0 : 2}"/>`).join("")}</svg>
   <div class="ends"><span>${pretty(slots[0])}</span><span>Ping ${sent} of ${slots.length}</span><span>${pretty(slots.at(-1))}</span></div></div>
   ${open.length === 1 ? `<button class="white" data-a="done" data-id="${open[0].id}">Done</button>` : ""}</section>`;
 }
@@ -156,7 +157,7 @@ function streaks() {
   <section class="perfect xl"><b>${p.now}</b><div><strong>Perfect ${p.now === 1 ? "day" : "days"} in a row</strong><span>Everything you planned, done.<br>Your best is ${p.best}.</span></div></section>
   <section><div class="sthead"><span>Habit</span><span>Streak</span><span>Best</span></div><div class="card">${rows.map((h) => {
     const [text, hot] = tag(h), open = openStreak === h.id;
-    return `<div><button class="strow" data-a="streak" data-id="${h.id}" aria-expanded="${open}"><span>${esc(h.name)}<span class="tag ${hot ? "hot" : ""}">${text}${h.save ? " · 1 save banked" : ""}</span></span><b>${h.streak}</b><i>${h.best}</i></button>
+    return `<div><button class="strow" data-a="streak" data-id="${h.id}" aria-expanded="${open}"><span>${esc(h.name)}<span class="tag ${hot ? "hot" : ""} ${S.min >= LATE ? "late" : ""}">${text}${h.save ? " · 1 save banked" : ""}</span></span><b>${h.streak}</b><i>${h.best}</i></button>
     ${open ? `<div class="grid" role="img" aria-label="Last four weeks">${[...h.log].map((c) => `<i class="${cls[c]}">${mark[c] || ""}</i>`).join("")}</div><p>Four weeks, Monday to Sunday. × is a miss${h.log.includes("-") ? ", gray is a day off" : ""}${h.log.includes("s") ? ", S is a save" : ""}.</p>` : ""}</div>`;
   }).join("")}</div></section></main>`;
 }
