@@ -1,4 +1,4 @@
-# PS Habits
+# PS Habit
 
 Personal habit app: a daily nag list, a night-before planner, and streaks.
 

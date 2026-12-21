@@ -1,7 +1,7 @@
 {
   "id": "/ps-habits/",
-  "name": "PS Habits",
-  "short_name": "PS Habits",
+  "name": "PS Habit",
+  "short_name": "PS Habit",
   "description": "Do what you said you'd do.",
   "start_url": "./",
   "scope": "./",

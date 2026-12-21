@@ -29,7 +29,7 @@ const show = (p) => self.registration.showNotification(p.title, {
 });
 self.addEventListener("push", (e) => {
   let p;
-  try { p = e.data.json(); } catch { p = { title: "PS Habits", body: "Something needs doing.", tag: "nag", url: "#today" }; }
+  try { p = e.data.json(); } catch { p = { title: "PS Habit", body: "Something needs doing.", tag: "nag", url: "#today" }; }
   e.waitUntil(show(p));
 });
 

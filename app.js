@@ -114,7 +114,7 @@ function today() {
   const rest = S.today.filter((i) => !nag.includes(i));
   const left = S.today.filter((i) => !i.done).length;
   const p = S.perfect;
-  return `<header><h1><span>PS</span> Habits</h1><div class="date">${dateOf(S.day, { weekday: "short", month: "short", day: "numeric" })}</div>
+  return `<header><h1><span>PS</span> Habit</h1><div class="date">${dateOf(S.day, { weekday: "short", month: "short", day: "numeric" })}</div>
   <button class="gear" data-a="go" data-v="settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></header>
   <main>${setupCard()}
   ${S.yesterday.open.length ? `<section class="note"><strong>Yesterday, before it counts as a miss</strong><p>Did you do it and forget to tap? This closes at noon.</p>${S.yesterday.open.map((i) => `<button class="plain" data-a="yday" data-id="${i.id}">I did it: ${esc(i.name)}</button>`).join("")}</section>` : ""}
@@ -174,13 +174,13 @@ function settings() {
   <section class="note"><strong>Backup code</strong><p>This code is your login. Keep a copy somewhere private, so a new phone or a cleared browser doesn't cost you your streaks.</p><button class="plain" data-a="copy">Copy my code</button></section></main>`;
 }
 function welcome() {
-  return `<header><h1 style="padding:10px 0"><span>PS</span> Habits</h1></header><main class="welcome"><div class="big">Do what you said you'd do.</div><p style="color:var(--soft)">Plan tomorrow tonight. Get yelled at until it's done. Build the streak.</p>
+  return `<header><h1 style="padding:10px 0"><span>PS</span> Habit</h1></header><main class="welcome"><div class="big">Do what you said you'd do.</div><p style="color:var(--soft)">Plan tomorrow tonight. Get yelled at until it's done. Build the streak.</p>
   <button class="cta" data-a="join">Get started</button>
   <form class="note" data-f="restore"><label for="code"><strong>Already have a backup code?</strong></label><input type="text" id="code" name="code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="plain">Bring back my streaks</button></form></main>`;
 }
 function render() {
   if (!token) { $app.innerHTML = welcome(); return; }
-  if (!S) { $app.innerHTML = `<header><h1 style="padding:10px 0"><span>PS</span> Habits</h1></header><main><p>Loading your habits…</p></main>`; return; }
+  if (!S) { $app.innerHTML = `<header><h1 style="padding:10px 0"><span>PS</span> Habit</h1></header><main><p>Loading your habits…</p></main>`; return; }
   const y = scrollY;
   const tab = (id, label) => `<button data-a="go" data-v="${id}" ${screen === id ? 'aria-current="page"' : ""}>${label}</button>`;
   $app.innerHTML = { today, tomorrow: planner, streaks, settings }[screen]() + `<nav aria-label="Screens">${tab("today", "Today")}${tab("tomorrow", "Tomorrow")}${tab("streaks", "Streaks")}</nav>`;
