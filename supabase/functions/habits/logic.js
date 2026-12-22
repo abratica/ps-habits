@@ -1,6 +1,7 @@
 // Pure rules: days, streaks, and which pings are due. No I/O, so it can be tested in Node.
 export const SLOTS = ["07:00", "09:00", "11:00", "12:30", "14:00", "15:30", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"];
 const PLAN_AT = 20 * 60, PLAN_REMIND = 22 * 60, WINDOW = 15, SAVE_EVERY = 30, NOON = 720, HEADS_UP = 30, GRACE = 60;
+export const OPEN_AT = "17:00"; // habits with no time picked join the pings here
 
 // A day runs 2 AM to 2 AM. 12:30 AM belongs to the night before, as minute 1470.
 const CUTOFF = 120;
@@ -24,6 +25,7 @@ export function localNow(tz, at = new Date()) {
 }
 const mondayOf = (day) => addDays(day, -((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7));
 
+// Every habit is due every day. For "plan" habits the time is optional.
 // Codes: x done, m missed, s missed but saved, p yesterday and still fixable, t today and open, - not due
 function walk(h, byDay, now) {
   const yesterday = addDays(now.day, -1);
@@ -32,15 +34,14 @@ function walk(h, byDay, now) {
   for (let d = h.created_on; d <= now.day; d = addDays(d, 1)) {
     if (h.archived_on && d >= h.archived_on) break;
     const e = byDay.get(d);
-    if (h.kind === "plan" && !(e && e.time)) { log.set(d, "-"); continue; }
     if (e && e.done_at) {
       streak++;
       best = Math.max(best, streak);
-      if (h.kind === "nag" && streak % SAVE_EVERY === 0) save = true;
+      if (streak % SAVE_EVERY === 0) save = true;
       log.set(d, "x");
     } else if (d === now.day) log.set(d, "t");
-    else if (d === yesterday && now.min < NOON && !(h.kind === "nag" && d === h.created_on)) log.set(d, "p");
-    else if (h.kind === "nag" && d === h.created_on) log.set(d, "-");
+    else if (d === yesterday && now.min < NOON && d !== h.created_on) log.set(d, "p");
+    else if (d === h.created_on) log.set(d, "-");
     else if (save) { save = false; log.set(d, "s"); }
     else { streak = 0; log.set(d, "m"); }
   }
@@ -72,9 +73,9 @@ export function buildState({ habits, entries, plans }, now) {
   });
   const today = live.flatMap(({ h, by, w }) => {
     const e = by.get(now.day);
-    const time = h.kind === "nag" ? h.start : e && e.time;
-    return time ? [{ id: h.id, name: h.name, note: h.note, kind: h.kind, time, done: !!(e && e.done_at), streak: w.streak }] : [];
-  }).sort((a, b) => toMin(a.time) - toMin(b.time));
+    const time = h.kind === "nag" ? h.start : (e && e.time) || null;
+    return [{ id: h.id, name: h.name, note: h.note, kind: h.kind, time, done: !!(e && e.done_at), streak: w.streak }];
+  }).sort((a, b) => toMin(a.time || OPEN_AT) - toMin(b.time || OPEN_AT));
   const onDay = (day) => live.filter((x) => x.h.kind === "plan").flatMap(({ h, by }) => {
     const e = by.get(day);
     return e && e.time ? [{ id: h.id, time: e.time }] : [];
@@ -88,8 +89,8 @@ export function buildState({ habits, entries, plans }, now) {
   };
 }
 
-// When an open item joins the shared nag pings: daily habits at their start, scheduled ones an hour after their time.
-const joinsAt = (i) => toMin(i.time) + (i.kind === "plan" ? GRACE : 0);
+// When an open item joins the shared nag pings: daily habits at their start, timed ones an hour after their time, untimed ones at OPEN_AT.
+const joinsAt = (i) => (i.time ? toMin(i.time) + (i.kind === "plan" ? GRACE : 0) : toMin(OPEN_AT));
 const list = (a) => (a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a.at(-1));
 
 // Every ping whose moment is within the last WINDOW minutes. `key` makes each one send once.
@@ -111,11 +112,16 @@ export function dueEvents(s) {
       const actions = [];
       if (open.length === 1) actions.push({ action: "done:" + open[0].id, title: "Done" });
       if (plan) actions.push({ action: "plan", title: "Plan tomorrow" });
-      ev.push({ key: "slot:" + SLOTS[slot], payload: { title, body: open.length ? `${fresh ? open[0].note + "." : tone} ${stake}` : (at === PLAN_AT ? "Pick what you're doing and when." : "Takes thirty seconds. This is the only reminder."), tag: "nag", day: s.day, url: open.length ? "#today" : "#tomorrow", actions } });
+      ev.push({ key: "slot:" + SLOTS[slot], payload: { title, body: open.length ? `${fresh ? open[0].note + "." : tone} ${stake}` : (at === PLAN_AT ? "Pick your times for tomorrow." : "Takes thirty seconds. This is the only reminder."), tag: "nag", day: s.day, url: open.length ? "#today" : "#tomorrow", actions } });
     }
   }
+  // A daily habit that starts between the shared pings gets its own first one, right on time.
   for (const i of s.today) {
-    if (i.kind !== "plan" || i.done) continue;
+    if (i.kind !== "nag" || i.done || SLOTS.includes(i.time) || !hit(toMin(i.time))) continue;
+    ev.push({ key: `start:${i.id}:${i.time}`, payload: { title: i.name, body: `${i.note || "Quick one"}. ${i.streak > 1 ? `${i.streak}-day streak on the line.` : "Get it done and keep the count going."}`, tag: "nag", day: s.day, url: "#today", actions: [{ action: "done:" + i.id, title: "Done" }] } });
+  }
+  for (const i of s.today) {
+    if (i.kind !== "plan" || i.done || !i.time) continue;
     const t = toMin(i.time), done = { action: "done:" + i.id, title: "Done" }, move = { action: "move", title: "Move it" };
     const base = { tag: "plan-" + i.id, day: s.day, url: "#today" };
     if (s.min >= t - HEADS_UP && s.min < t) ev.push({ key: `p:${i.id}:${i.time}:soon`, payload: { ...base, title: `${i.name} in ${t - s.min} minutes`, body: `You said ${pretty(i.time)}.`, actions: [move] } });

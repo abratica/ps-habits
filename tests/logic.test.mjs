@@ -28,14 +28,16 @@ test("30 in a row banks exactly one save", () => {
   const two = [...run(40, 6), ...run(4, 4), ...run(2, 1)];
   assert.equal(st([nag], two, 750).habits[0].streak, 2);
 });
-test("planned habits only count planned days", () => {
-  const s = st([yoga], [e("y", 8, "07:00"), e("y", 5, "07:00"), e("y", 3, "07:00")], 750);
+test("habits without a time are still due every day", () => {
+  const s = st([yoga], [e("y", 3), e("y", 2), e("y", 1, "07:00")], 750);
   assert.equal(s.habits[0].streak, 3);
-  assert.equal(s.habits[0].status, "-");
-  assert.equal(st([yoga], [e("y", 8, "07:00"), e("y", 5, "07:00", false), e("y", 3, "07:00")], 750).habits[0].streak, 1);
+  assert.equal(s.today[0].time, null);
+  assert.equal(st([yoga], [e("y", 3), e("y", 1)], 750).habits[0].streak, 1);
+  assert.equal(dueEvents(st([yoga], [], 930)).length, 0);
+  assert.equal(dueEvents(st([yoga], [], 1020))[0].payload.title, "Yoga");
 });
 test("perfect days need everything", () => {
-  const s = st([nag, yoga], [...run(5, 1), e("y", 3, "07:00", false)], 750);
+  const s = st([nag, yoga], [...run(5, 1), ...[5, 4, 2, 1].map((d) => e("y", d))], 750);
   assert.equal(s.perfect.now, 2);
 });
 test("28 day grid starts on a Monday and ends in the future", () => {
@@ -52,6 +54,13 @@ test("nag slots fire once open, floss joins at 8 with the planner", () => {
   assert.equal(eight.title, "Floss, then set up tomorrow");
   assert.deepEqual(eight.actions.map((a) => a.title), ["Done", "Plan tomorrow"]);
   assert.equal(dueEvents(st([nag, floss], run(12, 1), 20 * 60))[0].payload.actions.length, 1);
+});
+test("a start between shared pings gets its own ping, then joins them", () => {
+  const f = { ...floss, start: "17:15" };
+  assert.deepEqual(dueEvents(st([f], [], 1035)).map((x) => x.payload.title), ["Floss"]);
+  assert.equal(dueEvents(st([f], [], 1020)).length, 0);
+  assert.equal(dueEvents(st([f], [], 1080))[0].payload.title, "FLOSS. NOW.");
+  assert.equal(dueEvents(st([floss], [], 1200)).length, 1);
 });
 test("10pm reminder only when tomorrow isn't planned", () => {
   assert.equal(dueEvents(st([nag], run(1, 0), 22 * 60)).length, 1);

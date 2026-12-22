@@ -79,10 +79,7 @@ const ops = {
     if (b.day !== now.day && !(b.day === y && now.min < 720)) throw new Bad("That day is closed.");
     const h = await habit(p, b.habit);
     const done_at = b.done ? new Date().toISOString() : null;
-    if (h.kind === "plan") {
-      const r = ok(await db.from("entries").update({ done_at }).eq("habit_id", h.id).eq("day", b.day).select());
-      if (!r.length) throw new Bad("That wasn't planned for that day.");
-    } else ok(await db.from("entries").upsert({ habit_id: h.id, person_id: p.id, day: b.day, done_at }));
+    ok(await db.from("entries").upsert({ habit_id: h.id, person_id: p.id, day: b.day, done_at }));
   },
   async plan(p, b, now) {
     const isToday = b.day === now.day;
@@ -90,10 +87,10 @@ const ops = {
     if (!Array.isArray(b.items) || b.items.length > 30) throw new Bad("Bad plan.");
     const mine = new Set(ok(await db.from("habits").select("id").eq("person_id", p.id).eq("kind", "plan").is("archived_on", null)).map((h) => h.id));
     const rows = b.items.map((i) => {
-      if (!mine.has(i.id) || !isTime(i.time)) throw new Bad("Bad plan.");
+      if (!mine.has(i.id) || !(isTime(i.time) || (isToday && i.time === null))) throw new Bad("Bad plan.");
       return { habit_id: i.id, person_id: p.id, day: b.day, time: i.time };
     });
-    // Today is add or move only: dropping something the same day would dodge a miss.
+    // Leaving a habit out of tomorrow only means it has no time yet. It is still due.
     if (!isToday) {
       const keep = new Set(rows.map((r) => r.habit_id));
       const drop = [...mine].filter((id) => !keep.has(id));
