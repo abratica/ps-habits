@@ -40,8 +40,10 @@ h2 { font: 600 22px/1.1 var(--cond); margin-bottom: 8px; }
 .nag .big { font: 400 50px/1 var(--black); letter-spacing: -.02em; text-transform: uppercase; overflow-wrap: anywhere; }
 .nag .big.mid { font-size: 34px; } .nag .big.small { font-size: 26px; }
 .nag .one { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.nag .one + .one { border-top: 1px solid rgba(255,255,255,.35); padding-top: 14px; }
+.nag .one ~ .one { border-top: 1px solid rgba(255,255,255,.35); padding-top: 14px; }
 .nag .one div small { display: block; font: 600 16px/1.2 var(--cond); margin-top: 4px; }
+.nag .move { min-height: 44px; font-weight: 700; font-size: 15px; color: #fff; text-align: center; margin: -8px 0; }
+.nag .times { padding: 0; } .nag .times button { background: rgba(0,0,0,.28); } .nag .times button.on { background: #fff; } .nag .times label { color: #fff; } .nag .times input { background: rgba(0,0,0,.28); }
 .nag svg { display: block; width: 100%; height: 14px; overflow: visible; }
 .white { background: #fff; color: #151515; border-radius: 10px; font-weight: 800; font-size: 17px; height: 52px; width: 100%; }
 .nag .one .white { width: auto; padding: 0 20px; height: 46px; font-size: 16px; flex: none; }

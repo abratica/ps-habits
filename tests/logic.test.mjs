@@ -57,9 +57,15 @@ test("10pm reminder only when tomorrow isn't planned", () => {
   assert.equal(dueEvents(st([nag], run(1, 0), 22 * 60)).length, 1);
   assert.equal(dueEvents(st([nag], run(1, 0), 22 * 60, [{ day: addDays(D, 1) }])).length, 0);
 });
-test("planned habit: heads-up, go, check, silent when done", () => {
-  const at = (m, done) => dueEvents(st([yoga], [e("y", 0, "07:30", done)], m)).map((x) => x.key.split(":").at(-1));
-  assert.deepEqual([at(440, false), at(450, false), at(510, false), at(450, true)], [["soon"], ["go"], ["check"], []]);
+test("planned habit: 30 minute heads-up, go, then joins the nag pings", () => {
+  const at = (m, done = false) => dueEvents(st([yoga], [e("y", 0, "12:30", done)], m));
+  assert.equal(at(720)[0].payload.title, "Yoga in 30 minutes");
+  assert.deepEqual(at(750).map((x) => x.payload.title), ["Yoga. Go."]);
+  assert.equal(at(810).length, 0);
+  assert.equal(at(840)[0].payload.title, "Yoga");
+  assert.equal(at(1080)[0].payload.title, "YOGA. NOW.");
+  assert.equal(at(840, true).length + at(720, true).length + at(750, true).length, 0);
+  assert.equal(dueEvents(st([nag, yoga], [...run(12, 1), e("y", 0, "12:30", false)], 840))[0].payload.title, "Creatine and Yoga");
 });
 test("local day follows the time zone", () => {
   assert.deepEqual(localNow("America/New_York", new Date("2026-12-22T04:30:00Z")), { day: "2026-12-21", min: 1410 });

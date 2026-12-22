@@ -88,8 +88,12 @@ function times(id, value, canDrop) {
   <label>Another time <input type="time" step="300" data-c="time" data-id="${id}" value="${value || ""}"></label>
   ${canDrop ? `<button class="drop" data-a="drop" data-id="${id}">Take it off the plan</button>` : ""}</div>`;
 }
+// Scheduled habits join the nag card an hour after their time. Nothing joins after the last ping.
+const joinsAt = (i) => toMin(i.time) + (i.kind === "plan" ? 60 : 0);
+const nagging = (i) => !i.done && joinsAt(i) <= S.min && joinsAt(i) <= toMin(S.slots.at(-1));
+const mover = (i) => (i.kind !== "plan" ? "" : `<button class="move" data-a="toggle" data-id="${i.id}" aria-expanded="${openTime === i.id}">Move ${esc(i.name)} to later</button>${openTime === i.id ? times(i.id, i.time) : ""}`);
 function nagCard(open) {
-  const first = Math.min(...open.map((i) => toMin(i.time)));
+  const first = Math.min(...open.map(joinsAt));
   const slots = S.slots.filter((t) => toMin(t) >= first), sent = slots.filter((t) => toMin(t) <= S.min).length;
   const next = slots.find((t) => toMin(t) > S.min);
   const a = toMin(slots[0]), z = toMin(slots.at(-1)), x = (t) => (z === a ? 160 : 7 + (toMin(t) - a) / (z - a) * 306);
@@ -97,10 +101,10 @@ function nagCard(open) {
   const size = (n) => (n.length > 18 ? "small" : n.length > 9 ? "mid" : "");
   return `<section class="nag ${S.min >= LATE ? "late" : ""}">
   <div class="top"><span>${top ? `${top}-day streak on the line` : "Start the streak today"}</span><span>${next ? "Next ping " + pretty(next) : "Last call"}</span></div>
-  ${open.length === 1 ? `<div class="big ${size(open[0].name)}">${esc(open[0].name)}</div>` : open.map((i) => `<div class="one"><div><div class="big ${i.name.length > 12 ? "small" : "mid"}">${esc(i.name)}</div><small>${i.streak ? days(i.streak) + " in a row" : "No streak yet"}</small></div><button class="white" data-a="done" data-id="${i.id}" aria-label="Done: ${esc(i.name)}">Done</button></div>`).join("")}
+  ${open.length === 1 ? `<div class="big ${size(open[0].name)}">${esc(open[0].name)}</div>` : open.map((i) => `<div class="one"><div><div class="big ${i.name.length > 12 ? "small" : "mid"}">${esc(i.name)}</div><small>${i.streak ? days(i.streak) + " in a row" : "No streak yet"}</small></div><button class="white" data-a="done" data-id="${i.id}" aria-label="Done: ${esc(i.name)}">Done</button></div>${mover(i)}`).join("")}
   <div><svg viewBox="0 0 320 14" role="img" aria-label="${sent} of ${slots.length} pings so far"><line x1="7" y1="7" x2="313" y2="7" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>${slots.map((t, i) => `<circle cx="${x(t).toFixed(1)}" cy="7" r="${i < sent ? 6 : 5}" style="fill:${i < sent ? "#fff" : "var(--bg)"}" stroke="#fff" stroke-width="${i < sent ? 0 : 2}"/>`).join("")}</svg>
-  <div class="ends"><span>${pretty(slots[0])}</span><span>Ping ${sent} of ${slots.length}</span><span>${pretty(slots.at(-1))}</span></div></div>
-  ${open.length === 1 ? `<button class="white" data-a="done" data-id="${open[0].id}">Done</button>` : ""}</section>`;
+  <div class="ends"><span>${pretty(slots[0])}</span><span>${sent ? `Ping ${sent} of ${slots.length}` : "Pings start soon"}</span><span>${pretty(slots.at(-1))}</span></div></div>
+  ${open.length === 1 ? `<button class="white" data-a="done" data-id="${open[0].id}">Done</button>${mover(open[0])}` : ""}</section>`;
 }
 function setupCard() {
   if (subscribed !== false) return "";
@@ -111,7 +115,7 @@ function setupCard() {
 
 // ── Screens ───────────────────────────────
 function today() {
-  const nag = S.today.filter((i) => i.kind === "nag" && !i.done && toMin(i.time) <= S.min);
+  const nag = S.today.filter(nagging);
   const rest = S.today.filter((i) => !nag.includes(i));
   const left = S.today.filter((i) => !i.done).length;
   const p = S.perfect;
@@ -212,7 +216,7 @@ const on = {
     if (done) navigator.vibrate?.([18, 40, 30]);
     render();
     if (!await act("done", { habit: id, day: S.day, done })) { S = JSON.parse(before); render(); return; }
-    if (done) clearPings(i.kind === "nag" && S.today.some((x) => x.kind === "nag" && !x.done && toMin(x.time) <= S.min) ? "none" : i.kind === "nag" ? "nag" : "plan-" + id);
+    if (done) { clearPings("plan-" + id); if (!S.today.some(nagging)) clearPings("nag"); }
   },
   yday: ({ id }) => act("done", { habit: id, day: S.yesterday.day, done: true }),
   toggle({ id }) { openTime = openTime === id ? null : id; render(); },

@@ -1,6 +1,6 @@
 // Pure rules: days, streaks, and which pings are due. No I/O, so it can be tested in Node.
 export const SLOTS = ["07:00", "09:00", "11:00", "12:30", "14:00", "15:30", "17:00", "18:00", "19:00", "20:00", "21:00"];
-const PLAN_AT = 20 * 60, PLAN_REMIND = 22 * 60, WINDOW = 15, SAVE_EVERY = 30, NOON = 720;
+const PLAN_AT = 20 * 60, PLAN_REMIND = 22 * 60, WINDOW = 15, SAVE_EVERY = 30, NOON = 720, HEADS_UP = 30, GRACE = 60;
 
 export const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
 export const pretty = (t) => {
@@ -84,6 +84,8 @@ export function buildState({ habits, entries, plans }, now) {
   };
 }
 
+// When an open item joins the shared nag pings: daily habits at their start, scheduled ones an hour after their time.
+const joinsAt = (i) => toMin(i.time) + (i.kind === "plan" ? GRACE : 0);
 const list = (a) => (a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a.at(-1));
 
 // Every ping whose moment is within the last WINDOW minutes. `key` makes each one send once.
@@ -93,13 +95,13 @@ export function dueEvents(s) {
   const slot = SLOTS.findIndex((t) => hit(toMin(t)));
   if (slot >= 0) {
     const at = toMin(SLOTS[slot]);
-    const open = s.today.filter((i) => i.kind === "nag" && !i.done && toMin(i.time) <= at);
+    const open = s.today.filter((i) => !i.done && joinsAt(i) <= at);
     const plan = at === PLAN_AT && !s.plan.locked;
     if (open.length || plan) {
       const names = open.map((i) => i.name);
       const top = Math.max(0, ...open.map((i) => i.streak));
       const stake = top > 1 ? `${top}-day streak on the line.` : "Get it done and keep the count going.";
-      const fresh = open.length === 1 && toMin(open[0].time) === at && open[0].note;
+      const fresh = open.length === 1 && open[0].kind === "nag" && toMin(open[0].time) === at && open[0].note;
       const tone = at < 12 * 60 ? "Quick one." : at < 18 * 60 ? "Whenever you get a minute." : at < 21 * 60 ? "Still not done. Every hour until you do it." : "LAST CALL.";
       const title = !open.length ? "Set up tomorrow" : plan ? `${list(names)}, then set up tomorrow` : at >= 18 * 60 && !fresh ? `${list(names).toUpperCase()}. NOW.` : list(names);
       const actions = [];
@@ -115,9 +117,8 @@ export function dueEvents(s) {
     if (i.kind !== "plan" || i.done) continue;
     const t = toMin(i.time), done = { action: "done:" + i.id, title: "Done" }, move = { action: "move", title: "Move it" };
     const base = { tag: "plan-" + i.id, day: s.day, url: "#today" };
-    if (s.min >= t - 10 && s.min < t) ev.push({ key: `p:${i.id}:${i.time}:soon`, payload: { ...base, title: `${i.name} in ${t - s.min} minutes`, body: `You said ${pretty(i.time)}.`, actions: [move] } });
+    if (s.min >= t - HEADS_UP && s.min < t) ev.push({ key: `p:${i.id}:${i.time}:soon`, payload: { ...base, title: `${i.name} in ${t - s.min} minutes`, body: `You said ${pretty(i.time)}.`, actions: [move] } });
     if (hit(t)) ev.push({ key: `p:${i.id}:${i.time}:go`, payload: { ...base, title: `${i.name}. Go.`, body: i.streak > 1 ? `${i.streak} in a row so far.` : "You planned it. Now do it.", actions: [done, move] } });
-    if (hit(t + 60)) ev.push({ key: `p:${i.id}:${i.time}:check`, payload: { ...base, title: `Did ${i.name.toLowerCase()} happen?`, body: "If not, when instead?", actions: [done, move] } });
   }
   return ev;
 }
