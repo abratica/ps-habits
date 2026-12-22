@@ -135,3 +135,5 @@ nav button[aria-current] { color: var(--sky); font-weight: 700; }
 @keyframes pop { 40% { transform: scale(1.25); } }
 @media (prefers-reduced-motion: reduce) { .pop svg { animation: none; } #toast { transition: none; } }
 .note.alert { background: var(--red); } .note.alert p, .note.alert strong { color: #fff; } .note.alert .cta { background: #fff; color: #151515; } .note.alert .plain { background: rgba(0,0,0,.28); }
+header:has(.logo) { padding-left: 16px; } .logo { flex: none; line-height: 0; } .logo img { display: block; }
+header .date { white-space: nowrap; } @media (max-width: 372px) { .logo img { width: 158px; height: auto; } }
