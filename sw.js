@@ -1,7 +1,7 @@
-const VERSION = "ps-habits-v2";
+const VERSION = "ps-habits-v3";
 const AUTH = "ps-habits-auth"; // holds the private code so the Done button works with the app closed
 const API = "https://juoozlvjigzcatjlyorj.supabase.co/functions/v1/habits";
-const SHELL = ["./", "index.html", "style.css?v=2", "app.js?v=2", "manifest.webmanifest", "icons/icon-192.png", "icons/badge.png",
+const SHELL = ["./", "index.html", "style.css?v=3", "app.js?v=3", "manifest.webmanifest", "icons/icon-192.png", "icons/badge.png",
   "fonts/archivo-black-latin-400-normal.woff2", "fonts/barlow-condensed-latin-500-normal.woff2", "fonts/barlow-condensed-latin-600-normal.woff2",
   "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/manrope-latin-500-normal.woff2", "fonts/manrope-latin-600-normal.woff2",
   "fonts/manrope-latin-700-normal.woff2", "fonts/manrope-latin-800-normal.woff2"];
@@ -47,6 +47,17 @@ async function markDone(habit, day) {
   const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   all.filter((c) => c.url.startsWith(self.registration.scope)).forEach((c) => c.postMessage({ refresh: true }));
 }
+// The browser replaced or expired our subscription: sign up again without waiting for the app to be opened.
+self.addEventListener("pushsubscriptionchange", (e) => e.waitUntil((async () => {
+  const r = await caches.match("token", { cacheName: AUTH });
+  if (!r) return;
+  const headers = { "Content-Type": "application/json", "x-habits-token": await r.text() };
+  const post = (body) => fetch(API, { method: "POST", headers, body: JSON.stringify(body) });
+  const { vapid } = await (await post({ op: "state" })).json();
+  const key = Uint8Array.from(atob(vapid.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const sub = e.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await post({ op: "subscribe", sub: sub.toJSON() });
+})()));
 self.addEventListener("notificationclick", (e) => {
   const { action, notification: n } = e;
   n.close();

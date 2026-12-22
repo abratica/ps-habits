@@ -58,22 +58,26 @@ function toast(m) {
 
 // ── Notifications ─────────────────────────
 const canPush = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-async function checkSub() {
-  if (!canPush) { subscribed = false; return; }
+const permission = () => (canPush ? Notification.permission : "denied");
+async function subscribePhone() {
   const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
-  subscribed = !!sub && Notification.permission === "granted";
-  if (sub && subscribed && token) call("subscribe", { sub: sub.toJSON() }).catch(() => {});
+  if (!vapid) await call("state");
+  const key = Uint8Array.from(atob(vapid.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await call("subscribe", { sub: sub.toJSON() });
+}
+// Runs every time the app opens. If Android dropped the subscription but notifications are still allowed, it signs back up by itself.
+async function checkSub() {
+  const was = subscribed;
+  if (permission() !== "granted") subscribed = false;
+  else if (token) { try { await subscribePhone(); subscribed = true; } catch (e) { if (!/No connection/.test(e.message)) subscribed = false; } }
+  if (subscribed !== was && S && !typing()) render();
 }
 async function enablePush() {
   if (!canPush) return toast("This browser can't do notifications. Open it in Chrome.");
-  if (await Notification.requestPermission() !== "granted") return toast("Notifications are blocked. Turn them on in Chrome's settings for this site.");
+  if (await Notification.requestPermission() !== "granted") { subscribed = false; render(); return toast("Android is blocking them. The steps are on the Today screen."); }
   try {
-    const reg = await navigator.serviceWorker.ready;
-    if (!vapid) await call("state");
-    const key = Uint8Array.from(atob(vapid.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    await call("subscribe", { sub: sub.toJSON() });
+    await subscribePhone();
     subscribed = true;
     await call("test");
     toast("Notifications are on. A test ping is on its way.");
@@ -119,9 +123,9 @@ function nagCard(open) {
 }
 function setupCard() {
   if (subscribed !== false) return "";
-  const standalone = matchMedia("(display-mode: standalone)").matches;
-  return `<section class="note"><strong>Turn on the yelling</strong><p>${standalone || !install ? "Without notifications, this is just a list." : "Put it on your home screen first, then turn on notifications."}</p>
-  ${install && !standalone ? `<button class="plain" data-a="install">Add to home screen</button>` : ""}<button class="cta" data-a="push">Turn on notifications</button></section>`;
+  const standalone = matchMedia("(display-mode: standalone)").matches, blocked = canPush && permission() === "denied";
+  return `<section class="note alert"><strong>Pings are off on this phone</strong><p>${blocked ? "Android is blocking them. Press and hold the PS Habit icon, tap App info, then Notifications, and turn them on. If you use it in Chrome, do the same for Chrome. Then come back here." : "You won't get yelled at until this is on."}</p>
+  ${install && !standalone ? `<button class="plain" data-a="install">Add to home screen first</button>` : ""}${blocked ? "" : `<button class="cta" data-a="push">Turn on notifications</button>`}</section>`;
 }
 
 // ── Screens ───────────────────────────────
@@ -278,7 +282,7 @@ $app.addEventListener("submit", async (e) => {
 });
 addEventListener("popstate", () => go(location.hash || "#today"));
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); install = e; if (S && !typing()) render(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkSub(); } });
 setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 
 if ("serviceWorker" in navigator) {
@@ -288,4 +292,4 @@ if ("serviceWorker" in navigator) {
 screen = ["tomorrow", "streaks", "settings"].find((x) => "#" + x === location.hash) || "today";
 render();
 refresh();
-checkSub().then(() => { if (S && !typing()) render(); });
+checkSub();
