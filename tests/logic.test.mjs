@@ -70,3 +70,19 @@ test("planned habit: 30 minute heads-up, go, then joins the nag pings", () => {
 test("local day follows the time zone", () => {
   assert.deepEqual(localNow("America/New_York", new Date("2026-12-22T04:30:00Z")), { day: "2026-12-21", min: 1410 });
 });
+test("the day ends at 2 AM", () => {
+  const at = (z) => localNow("America/New_York", new Date(z));
+  assert.deepEqual(at("2026-12-22T05:30:00Z"), { day: "2026-12-21", min: 1470 });
+  assert.deepEqual(at("2026-12-22T06:59:00Z"), { day: "2026-12-21", min: 1559 });
+  assert.deepEqual(at("2026-12-22T07:00:00Z"), { day: "2026-12-22", min: 120 });
+  assert.equal(st([nag, floss], run(12, 0), 1470).today.find((x) => x.name === "Floss").done, false);
+  assert.equal(st([nag], run(12, 1), 1470).habits[0].streak, 12);
+  assert.equal(dueEvents(st([nag, floss], run(12, 1), 1470)).length, 0);
+});
+test("hourly through 11 PM, one combined ping at 10", () => {
+  const ten = dueEvents(st([nag, floss], run(12, 0), 1320)), eleven = dueEvents(st([nag, floss], run(12, 0), 1380));
+  assert.equal(ten.length, 1);
+  assert.equal(ten[0].payload.title, "Floss, then set up tomorrow");
+  assert.equal(eleven[0].payload.title, "FLOSS. NOW.");
+  assert.match(eleven[0].payload.body, /LAST CALL/);
+});

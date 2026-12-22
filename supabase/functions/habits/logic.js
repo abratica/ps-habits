@@ -1,8 +1,11 @@
 // Pure rules: days, streaks, and which pings are due. No I/O, so it can be tested in Node.
-export const SLOTS = ["07:00", "09:00", "11:00", "12:30", "14:00", "15:30", "17:00", "18:00", "19:00", "20:00", "21:00"];
+export const SLOTS = ["07:00", "09:00", "11:00", "12:30", "14:00", "15:30", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"];
 const PLAN_AT = 20 * 60, PLAN_REMIND = 22 * 60, WINDOW = 15, SAVE_EVERY = 30, NOON = 720, HEADS_UP = 30, GRACE = 60;
 
-export const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+// A day runs 2 AM to 2 AM. 12:30 AM belongs to the night before, as minute 1470.
+const CUTOFF = 120;
+const late = (m) => (m < CUTOFF ? m + 1440 : m);
+export const toMin = (t) => late(+t.slice(0, 2) * 60 + +t.slice(3));
 export const pretty = (t) => {
   const h = +t.slice(0, 2);
   return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? "AM" : "PM"}`;
@@ -16,7 +19,8 @@ export function localNow(tz, at = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
     timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(at).map((x) => [x.type, x.value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
+  const day = `${p.year}-${p.month}-${p.day}`, min = +p.hour * 60 + +p.minute;
+  return { day: min < CUTOFF ? addDays(day, -1) : day, min: late(min) };
 }
 const mondayOf = (day) => addDays(day, -((new Date(day + "T12:00:00Z").getUTCDay() + 6) % 7));
 
@@ -70,7 +74,7 @@ export function buildState({ habits, entries, plans }, now) {
     const e = by.get(now.day);
     const time = h.kind === "nag" ? h.start : e && e.time;
     return time ? [{ id: h.id, name: h.name, note: h.note, kind: h.kind, time, done: !!(e && e.done_at), streak: w.streak }] : [];
-  }).sort((a, b) => a.time.localeCompare(b.time));
+  }).sort((a, b) => toMin(a.time) - toMin(b.time));
   const onDay = (day) => live.filter((x) => x.h.kind === "plan").flatMap(({ h, by }) => {
     const e = by.get(day);
     return e && e.time ? [{ id: h.id, time: e.time }] : [];
@@ -96,22 +100,19 @@ export function dueEvents(s) {
   if (slot >= 0) {
     const at = toMin(SLOTS[slot]);
     const open = s.today.filter((i) => !i.done && joinsAt(i) <= at);
-    const plan = at === PLAN_AT && !s.plan.locked;
+    const plan = (at === PLAN_AT || at === PLAN_REMIND) && !s.plan.locked;
     if (open.length || plan) {
       const names = open.map((i) => i.name);
       const top = Math.max(0, ...open.map((i) => i.streak));
       const stake = top > 1 ? `${top}-day streak on the line.` : "Get it done and keep the count going.";
       const fresh = open.length === 1 && open[0].kind === "nag" && toMin(open[0].time) === at && open[0].note;
-      const tone = at < 12 * 60 ? "Quick one." : at < 18 * 60 ? "Whenever you get a minute." : at < 21 * 60 ? "Still not done. Every hour until you do it." : "LAST CALL.";
-      const title = !open.length ? "Set up tomorrow" : plan ? `${list(names)}, then set up tomorrow` : at >= 18 * 60 && !fresh ? `${list(names).toUpperCase()}. NOW.` : list(names);
+      const tone = at < 12 * 60 ? "Quick one." : at < 18 * 60 ? "Whenever you get a minute." : at < 23 * 60 ? "Still not done. Every hour until you do it." : "LAST CALL. It counts until 2 AM.";
+      const title = !open.length ? (at === PLAN_AT ? "Set up tomorrow" : "Tomorrow isn't set up") : plan ? `${list(names)}, then set up tomorrow` : at >= 18 * 60 && !fresh ? `${list(names).toUpperCase()}. NOW.` : list(names);
       const actions = [];
       if (open.length === 1) actions.push({ action: "done:" + open[0].id, title: "Done" });
       if (plan) actions.push({ action: "plan", title: "Plan tomorrow" });
-      ev.push({ key: "slot:" + SLOTS[slot], payload: { title, body: open.length ? `${fresh ? open[0].note + "." : tone} ${stake}` : "Pick what you're doing and when.", tag: "nag", day: s.day, url: open.length ? "#today" : "#tomorrow", actions } });
+      ev.push({ key: "slot:" + SLOTS[slot], payload: { title, body: open.length ? `${fresh ? open[0].note + "." : tone} ${stake}` : (at === PLAN_AT ? "Pick what you're doing and when." : "Takes thirty seconds. This is the only reminder."), tag: "nag", day: s.day, url: open.length ? "#today" : "#tomorrow", actions } });
     }
-  }
-  if (hit(PLAN_REMIND) && !s.plan.locked) {
-    ev.push({ key: "plan-remind", payload: { title: "Tomorrow isn't set up", body: "Takes thirty seconds. This is the only reminder.", tag: "nag", day: s.day, url: "#tomorrow", actions: [{ action: "plan", title: "Plan tomorrow" }] } });
   }
   for (const i of s.today) {
     if (i.kind !== "plan" || i.done) continue;

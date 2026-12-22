@@ -6,7 +6,8 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+// Days run 2 AM to 2 AM, so 12:30 AM counts as late the night before.
+const toMin = (t) => { const m = +t.slice(0, 2) * 60 + +t.slice(3); return m < 120 ? m + 1440 : m; };
 const pretty = (t) => { const h = +t.slice(0, 2); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? "AM" : "PM"}`; };
 const dateOf = (d, o = { weekday: "long", month: "short", day: "numeric" }) => new Date(d + "T12:00:00").toLocaleDateString("en-US", o);
 const LATE = 18 * 60; // blue and calm until the pings go hourly, then red
@@ -100,7 +101,7 @@ function nagCard(open) {
   const top = Math.max(...open.map((i) => i.streak));
   const size = (n) => (n.length > 18 ? "small" : n.length > 9 ? "mid" : "");
   return `<section class="nag ${S.min >= LATE ? "late" : ""}">
-  <div class="top"><span>${top ? `${top}-day streak on the line` : "Start the streak today"}</span><span>${next ? "Next ping " + pretty(next) : "Last call"}</span></div>
+  <div class="top"><span>${top ? `${top}-day streak on the line` : "Start the streak today"}</span><span>${next ? "Next ping " + pretty(next) : "Counts until 2 AM"}</span></div>
   ${open.length === 1 ? `<div class="big ${size(open[0].name)}">${esc(open[0].name)}</div>` : open.map((i) => `<div class="one"><div><div class="big ${i.name.length > 12 ? "small" : "mid"}">${esc(i.name)}</div><small>${i.streak ? days(i.streak) + " in a row" : "No streak yet"}</small></div><button class="white" data-a="done" data-id="${i.id}" aria-label="Done: ${esc(i.name)}">Done</button></div>${mover(i)}`).join("")}
   <div><svg viewBox="0 0 320 14" role="img" aria-label="${sent} of ${slots.length} pings so far"><line x1="7" y1="7" x2="313" y2="7" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>${slots.map((t, i) => `<circle cx="${x(t).toFixed(1)}" cy="7" r="${i < sent ? 6 : 5}" style="fill:${i < sent ? "#fff" : "var(--bg)"}" stroke="#fff" stroke-width="${i < sent ? 0 : 2}"/>`).join("")}</svg>
   <div class="ends"><span>${pretty(slots[0])}</span><span>${sent ? `Ping ${sent} of ${slots.length}` : "Pings start soon"}</span><span>${pretty(slots.at(-1))}</span></div></div>
@@ -147,7 +148,7 @@ function planner() {
   }).join("") || `<div class="empty">${forToday ? "Everything's already on today." : "No habits to schedule yet."}</div>`}</div>
   <button class="link" data-a="newhabit">+ Add a habit</button></section>
   <div class="push"><button class="cta ${set ? "set" : ""}" data-a="lock">${set ? "Tomorrow is set" : forToday ? "Add to today" : "Lock it in"}</button>
-  <p class="under">${forToday ? "Once it's on today, it counts." : set ? "You can change it until midnight." : hint ? "Filled in from last " + dateOf(draft.day, { weekday: "long" }) + ". Change anything." : "Skip it and you get one reminder at 10:00 PM."}</p></div></main>`;
+  <p class="under">${forToday ? "Once it's on today, it counts." : set ? "You can change it until 2 AM." : hint ? "Filled in from last " + dateOf(draft.day, { weekday: "long" }) + ". Change anything." : "Skip it and you get one reminder at 10:00 PM."}</p></div></main>`;
 }
 function streaks() {
   const p = S.perfect, rows = [...S.habits].sort((a, b) => b.streak - a.streak || b.best - a.best);
