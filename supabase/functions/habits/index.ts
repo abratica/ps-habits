@@ -1,10 +1,11 @@
 // @ts-nocheck
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { db } from "./db.js";
 import { addDays, buildState, dueEvents, localNow } from "./logic.js";
 import { newVapid, okEndpoint, send } from "./push.js";
+import { buildMessage, doneCode, sendNtfy } from "./ntfy.js";
 
-const db = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
 const SUBJECT = "https://abratica.github.io/ps-habits/";
+const API = Deno.env.get("SUPABASE_URL") + "/functions/v1/habits";
 const MAX_PEOPLE = 25;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-habits-token", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -41,9 +42,18 @@ async function stateOf(p) {
     allEntries(p.id),
     db.from("plans").select("day").eq("person_id", p.id).gte("day", now.day).then(ok),
   ]);
-  return buildState({ habits, entries, plans }, now);
+  return { ...buildState({ habits, entries, plans }, now), via: p.ntfy_topic ? "ntfy" : "push" };
 }
 
+const cronSecret = async () => ok(await db.from("config").select("value").eq("key", "cron_secret").single()).value;
+async function deliver(p, payload, loud = false) {
+  if (p.ntfy_topic) {
+    try {
+      if (await sendNtfy(await buildMessage(p.ntfy_topic, p.id, payload, { app: SUBJECT, api: API, secret: await cronSecret(), loud }))) return 1;
+    } catch (e) { console.error("ntfy failed", e.message); }
+  }
+  return await pushTo(p, payload);
+}
 async function pushTo(p, payload) {
   const subs = ok(await db.from("subs").select("*").eq("person_id", p.id));
   const v = await vapid();
@@ -58,14 +68,18 @@ async function pushTo(p, payload) {
 }
 
 async function tick() {
-  const people = ok(await db.from("people").select("id,tz,subs!inner(endpoint)"));
+  const people = ok(await db.from("people").select("id,tz,ntfy_topic,subs(endpoint)")).filter((p) => p.ntfy_topic || p.subs.length);
   let sent = 0;
   for (const p of people) {
     try {
       const s = await stateOf(p);
       for (const e of dueEvents(s)) {
         const claimed = ok(await db.from("sent").upsert({ person_id: p.id, day: s.day, key: e.key }, { onConflict: "person_id,day,key", ignoreDuplicates: true }).select());
-        if (claimed.length) sent += await pushTo(p, e.payload);
+        if (!claimed.length) continue;
+        const n = await deliver(p, e.payload, s.min >= 18 * 60);
+        sent += n;
+        // Nothing got through: release the claim so the next run, 5 minutes later, tries again.
+        if (!n) await db.from("sent").delete().eq("person_id", p.id).eq("day", s.day).eq("key", e.key);
       }
     } catch (e) { console.error("tick", p.id, e.message); }
   }
@@ -124,7 +138,7 @@ const ops = {
     ok(await db.from("subs").upsert({ endpoint: s.endpoint, person_id: p.id, p256dh: s.keys.p256dh, auth: s.keys.auth }));
   },
   async test(p) {
-    const n = await pushTo(p, { title: "Pings are working", body: "This is how you'll get yelled at.", tag: "test", url: "#today", actions: [] });
+    const n = await deliver(p, { title: "Pings are working", body: "This is how you'll get yelled at.", tag: "test", url: "#today", actions: [] });
     if (!n) throw new Bad("The test ping didn't go through.");
   },
 };
@@ -152,10 +166,16 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   try {
     const b = await req.json().catch(() => ({}));
-    if (b.op === "tick") {
-      const row = ok(await db.from("config").select("value").eq("key", "cron_secret").single());
-      if (req.headers.get("x-cron-secret") !== row.value) return json({ error: "no" }, 401);
+    if (b.op === "tick" || b.op === "ping") {
+      if (req.headers.get("x-cron-secret") !== await cronSecret()) return json({ error: "no" }, 401);
+      if (b.op === "ping") return json({ sent: await deliver(ok(await db.from("people").select("id,tz,ntfy_topic").eq("id", b.person).single()), b.payload) });
       return json({ sent: await tick() });
+    }
+    if (b.op === "quick") {
+      const p = /^[0-9a-f-]{36}$/.test(b.person || "") && ok(await db.from("people").select("id,tz").eq("id", b.person).maybeSingle());
+      if (!p || b.code !== await doneCode(await cronSecret(), b.person, b.habit, b.day)) return json({ error: "Bad code" }, 401);
+      await ops.done(p, { habit: b.habit, day: b.day, done: true }, localNow(p.tz));
+      return json({ ok: true });
     }
     const pub = async () => (await vapid()).pub;
     if (b.op === "join") {
@@ -163,7 +183,7 @@ Deno.serve(async (req) => {
       return json({ token, state: await stateOf(p), vapid: await pub() });
     }
     const token = req.headers.get("x-habits-token") || "";
-    const p = token && ok(await db.from("people").select("id,tz").eq("token_hash", await hash(token)).maybeSingle());
+    const p = token && ok(await db.from("people").select("id,tz,ntfy_topic").eq("token_hash", await hash(token)).maybeSingle());
     if (!p) return json({ error: "Unknown code" }, 401);
     if (!Object.hasOwn(ops, b.op)) throw new Bad("Unknown action");
     await ops[b.op](p, b, localNow(p.tz));

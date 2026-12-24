@@ -68,6 +68,7 @@ async function subscribePhone() {
 }
 // Runs every time the app opens. If Android dropped the subscription but notifications are still allowed, it signs back up by itself.
 async function checkSub() {
+  if (S?.via === "ntfy") return;
   const was = subscribed;
   if (permission() !== "granted") subscribed = false;
   else if (token) { try { await subscribePhone(); subscribed = true; } catch (e) { if (!/No connection/.test(e.message)) subscribed = false; } }
@@ -122,7 +123,7 @@ function nagCard(open) {
   ${open.length === 1 ? `<button class="white" data-a="done" data-id="${open[0].id}">Done</button>` : ""}</section>`;
 }
 function setupCard() {
-  if (subscribed !== false) return "";
+  if (S.via === "ntfy" || subscribed !== false) return "";
   const standalone = matchMedia("(display-mode: standalone)").matches, blocked = canPush && permission() === "denied";
   return `<section class="note alert"><strong>Pings are off on this phone</strong><p>${blocked ? "Android is blocking them. Press and hold the PS Habit icon, tap App info, then Notifications, and turn them on. If you use it in Chrome, do the same for Chrome. Then come back here." : "You won't get yelled at until this is on."}</p>
   ${install && !standalone ? `<button class="plain" data-a="install">Add to home screen first</button>` : ""}${blocked ? "" : `<button class="cta" data-a="push">Turn on notifications</button>`}</section>`;
@@ -187,7 +188,7 @@ function settings() {
   return `<header><h1 style="padding:10px 0">Settings</h1></header><main>
   <section><h2>Habits</h2><div class="card">${S.habits.map((h) => (f?.id === h.id ? form : `<button class="hrow" data-a="edit" data-id="${h.id}"><span>${esc(h.name)}</span><small>${h.kind === "nag" ? "Nags from " + pretty(h.start) : "You pick the time"}</small></button>`)).join("")}${f && !f.id ? form : ""}</div>
   ${f ? "" : `<button class="link" data-a="newhabit">+ Add a habit</button>`}</section>
-  <section class="note"><strong>Notifications</strong><p>${subscribed ? "On for this phone." : "Off for this phone."}</p><button class="plain" data-a="${subscribed ? "test" : "push"}">${subscribed ? "Send a test ping" : "Turn on notifications"}</button></section>
+  <section class="note"><strong>Notifications</strong><p>${S.via === "ntfy" ? "Coming through the ntfy app." : subscribed ? "On for this phone." : "Off for this phone."}</p><button class="plain" data-a="${S.via === "ntfy" || subscribed ? "test" : "push"}">${S.via === "ntfy" || subscribed ? "Send a test ping" : "Turn on notifications"}</button></section>
   <section class="note"><strong>Backup code</strong><p>This code is your login. Keep a copy somewhere private, so a new phone or a cleared browser doesn't cost you your streaks.</p><button class="plain" data-a="copy">Copy my code</button></section></main>`;
 }
 function welcome() {

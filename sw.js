@@ -1,7 +1,7 @@
-const VERSION = "ps-habits-v4";
+const VERSION = "ps-habits-v5";
 const AUTH = "ps-habits-auth"; // holds the private code so the Done button works with the app closed
 const API = "https://juoozlvjigzcatjlyorj.supabase.co/functions/v1/habits";
-const SHELL = ["./", "index.html", "style.css?v=4", "app.js?v=4", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.png?v=4", "icons/badge.png",
+const SHELL = ["./", "index.html", "style.css?v=5", "app.js?v=5", "manifest.webmanifest", "icons/icon-192.png", "icons/logo.png?v=4", "icons/badge.png",
   "fonts/archivo-black-latin-400-normal.woff2", "fonts/barlow-condensed-latin-500-normal.woff2", "fonts/barlow-condensed-latin-600-normal.woff2",
   "fonts/barlow-condensed-latin-700-normal.woff2", "fonts/manrope-latin-500-normal.woff2", "fonts/manrope-latin-600-normal.woff2",
   "fonts/manrope-latin-700-normal.woff2", "fonts/manrope-latin-800-normal.woff2"];
