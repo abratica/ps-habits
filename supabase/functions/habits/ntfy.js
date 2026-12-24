@@ -19,15 +19,7 @@ export async function buildMessage(topic, person, e, { app, api, secret, loud })
 }
 // Sent from the database: ntfy limits messages per IP address, and Edge Functions share theirs with strangers.
 export async function sendNtfy(message) {
-  const { data: id, error } = await db.rpc("ntfy_send", { message });
-  if (error) { console.error("ntfy", error.message); return false; }
-  for (let i = 0; i < 24; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    const { data: status } = await db.rpc("ntfy_status", { request: id });
-    if (status === null || status === undefined) continue;
-    if (status < 200 || status > 299) console.error("ntfy", status);
-    return status >= 200 && status < 300;
-  }
-  console.error("ntfy gave no answer");
-  return false;
+  const { data: status, error } = await db.rpc("ntfy_send", { message });
+  if (error || !(status >= 200 && status < 300)) console.error("ntfy", error?.message || status);
+  return !error && status >= 200 && status < 300;
 }
